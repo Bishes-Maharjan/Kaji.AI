@@ -11,6 +11,22 @@ import type {
 
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 export const GEMINI_KEY_STORAGE = 'kaji_gemini_api_key';
+export const GEMINI_MODEL_STORAGE = 'kaji_gemini_model';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+
+export const GEMINI_MODELS = {
+  free: [
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Free Tier · Default)' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Free Tier · Fast)' },
+    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Free Tier)' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Free Tier · 1M context)' },
+  ],
+  pro: [
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Paid / Pro)' },
+    { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Paid / Ultra)' },
+    { id: 'gemini-4-argon', label: 'Gemini 4 Argon (Paid / Ultra)' },
+  ],
+} as const;
 
 export function getUploadUrl(path: string): string {
   if (!path) return '';
@@ -31,6 +47,51 @@ export function setStoredGeminiKey(key: string): void {
   }
 }
 
+export function getStoredGeminiModel(): string {
+  return localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL;
+}
+
+export function setStoredGeminiModel(model: string): void {
+  const trimmed = model.trim();
+  if (trimmed) {
+    localStorage.setItem(GEMINI_MODEL_STORAGE, trimmed);
+  } else {
+    localStorage.removeItem(GEMINI_MODEL_STORAGE);
+  }
+}
+
+export function formatGeminiError(err: any): { title: string; message: string; retryable: boolean } {
+  const status = err?.response?.status;
+  const code = err?.response?.data?.errorCode;
+  const serverMsg = err?.response?.data?.error || err?.message || 'Request failed';
+  const retryable = Boolean(err?.response?.data?.retryable);
+
+  switch (code) {
+    case 'GEMINI_UNAVAILABLE':
+      return { title: 'Model Overloaded (503)', message: serverMsg, retryable: true };
+    case 'GEMINI_PERMISSION_DENIED':
+      return { title: 'Pro / Billing Required (403)', message: serverMsg, retryable: false };
+    case 'GEMINI_BILLING_REQUIRED':
+      return { title: 'Credits Depleted (402)', message: serverMsg, retryable: false };
+    case 'GEMINI_RATE_LIMIT':
+      return { title: 'Quota / Rate Limit (429)', message: serverMsg, retryable: true };
+    case 'GEMINI_INVALID_KEY':
+    case 'GEMINI_NO_KEY':
+      return { title: 'API Key Issue (400)', message: serverMsg, retryable: false };
+    case 'GEMINI_MODEL_NOT_FOUND':
+      return { title: 'Model Not Found (404)', message: serverMsg, retryable: false };
+    case 'GEMINI_TIMEOUT':
+      return { title: 'Upstream Timeout (504)', message: serverMsg, retryable: true };
+    case 'GEMINI_INTERNAL_ERROR':
+      return { title: 'Gemini Server Error (500)', message: serverMsg, retryable: true };
+    default:
+      if (status === 503) {
+        return { title: 'Service Unavailable (503)', message: serverMsg, retryable: true };
+      }
+      return { title: 'Extraction Error', message: serverMsg, retryable };
+  }
+}
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
@@ -38,7 +99,7 @@ const api = axios.create({
   },
 });
 
-// Attach JWT token and optional BYOK Gemini API key to every request
+// Attach JWT token, optional BYOK Gemini API key, and selected model to every request
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('kaji_token');
   if (token) {
@@ -48,8 +109,19 @@ api.interceptors.request.use((config) => {
   if (geminiKey) {
     config.headers['x-gemini-api-key'] = geminiKey;
   }
+  config.headers['x-gemini-model'] = getStoredGeminiModel();
   return config;
 });
+
+export async function checkGeminiAccess(): Promise<{
+  valid: boolean;
+  proAccess: boolean;
+  proReason: string;
+  availableCount: number;
+}> {
+  const { data } = await api.post('/api/receipts/check-gemini');
+  return data;
+}
 
 // ============================================================
 // Receipt operations

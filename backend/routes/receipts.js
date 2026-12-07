@@ -2,7 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const path = require("path");
 const Receipt = require("../models/Receipt");
-const { processReceipt } = require("../services/geminiService");
+const { processReceipt, checkGeminiAccess } = require("../services/geminiService");
 const { validatePAN } = require("../services/panValidator");
 const { auth } = require("../middleware/auth");
 const { estimateBSFromAD, parseBSDate } = require("../utils/dateUtils");
@@ -39,6 +39,29 @@ const upload = multer({
 });
 
 // ============================================================
+// POST /api/receipts/check-gemini — Validate key & Pro tier access
+// ============================================================
+router.post("/check-gemini", auth, async (req, res) => {
+  try {
+    const userGeminiKey =
+      typeof req.headers["x-gemini-api-key"] === "string"
+        ? req.headers["x-gemini-api-key"].trim()
+        : "";
+
+    const userGeminiModel = typeof req.headers["x-gemini-model"] === "string" ? req.headers["x-gemini-model"].trim() : undefined;
+    const status = await checkGeminiAccess(userGeminiKey || undefined, userGeminiModel || undefined);
+    res.json(status);
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({
+      valid: false,
+      error: error.message,
+      errorCode: error.errorCode || "GEMINI_CHECK_FAILED",
+    });
+  }
+});
+
+// ============================================================
 // POST /api/receipts/upload — Upload receipt image & extract data
 // ============================================================
 router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
@@ -50,10 +73,14 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
     const imagePath = req.file.path;
     const receiptType = req.body.type || "purchase"; // default to purchase
 
-    // Run two-step Gemini extraction (prefer visitor BYOK key if supplied)
+    // Run single-call Gemini extraction (prefer visitor BYOK key & model if supplied)
     const userGeminiKey =
       typeof req.headers["x-gemini-api-key"] === "string"
         ? req.headers["x-gemini-api-key"].trim()
+        : "";
+    const userGeminiModel =
+      typeof req.headers["x-gemini-model"] === "string"
+        ? req.headers["x-gemini-model"].trim()
         : "";
     const userContext = {
       businessName: req.user.businessName,
@@ -63,7 +90,8 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
       imagePath,
       userContext,
       receiptType,
-      userGeminiKey || undefined
+      userGeminiKey || undefined,
+      userGeminiModel || undefined
     );
 
     // Extract date_bs and determine fiscalYear / nepaliMonth
@@ -120,7 +148,9 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
     console.error("[Upload Error]", error);
     const status = error.statusCode || 500;
     res.status(status).json({
-      error: status === 400 ? error.message : "Failed to process receipt image",
+      error: error.errorCode || status === 400 ? error.message : "Failed to process receipt image",
+      errorCode: error.errorCode || "UPLOAD_FAILED",
+      retryable: Boolean(error.retryable),
       details: error.message,
     });
   }

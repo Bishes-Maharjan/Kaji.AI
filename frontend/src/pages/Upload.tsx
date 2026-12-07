@@ -12,6 +12,11 @@ import {
   getUploadUrl,
   getStoredGeminiKey,
   setStoredGeminiKey,
+  getStoredGeminiModel,
+  setStoredGeminiModel,
+  checkGeminiAccess,
+  formatGeminiError,
+  GEMINI_MODELS,
 } from '../api/client';
 import type { Receipt, PANValidation } from '../types';
 
@@ -33,12 +38,17 @@ export default function Upload() {
   const [processingProgress, setProcessingProgress] = useState({ current: 0, total: 0 });
   const [geminiKeyInput, setGeminiKeyInput] = useState(() => getStoredGeminiKey());
   const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getStoredGeminiKey()));
+  const [selectedModel, setSelectedModel] = useState(() => getStoredGeminiModel());
   const [showKey, setShowKey] = useState(false);
+  const [checkingKey, setCheckingKey] = useState(false);
+  const [accessStatus, setAccessStatus] = useState<{ proAccess: boolean; proReason: string } | null>(null);
+  const [uploadError, setUploadError] = useState<{ title: string; message: string } | null>(null);
 
   const handleSaveGeminiKey = () => {
     setStoredGeminiKey(geminiKeyInput);
     const saved = Boolean(geminiKeyInput.trim());
     setHasSavedKey(saved);
+    setAccessStatus(null);
     toast.success(saved ? 'Gemini API key saved to browser storage' : 'Gemini API key cleared');
   };
 
@@ -46,7 +56,33 @@ export default function Upload() {
     setGeminiKeyInput('');
     setStoredGeminiKey('');
     setHasSavedKey(false);
+    setAccessStatus(null);
     toast.success('Gemini API key cleared');
+  };
+
+  const handleModelChange = (modelId: string) => {
+    setSelectedModel(modelId);
+    setStoredGeminiModel(modelId);
+    setUploadError(null);
+  };
+
+  const handleCheckKeyAccess = async () => {
+    if (geminiKeyInput.trim() && geminiKeyInput.trim() !== getStoredGeminiKey()) {
+      setStoredGeminiKey(geminiKeyInput);
+      setHasSavedKey(true);
+    }
+    setCheckingKey(true);
+    setAccessStatus(null);
+    try {
+      const res = await checkGeminiAccess();
+      setAccessStatus({ proAccess: res.proAccess, proReason: res.proReason });
+      toast.success(res.proAccess ? 'Valid key — Pro models accessible' : 'Valid key — Free Tier');
+    } catch (err: any) {
+      const formatted = formatGeminiError(err);
+      toast.error(`${formatted.title}: ${formatted.message}`);
+    } finally {
+      setCheckingKey(false);
+    }
   };
 
   const uploadMutation = useMutation({
@@ -65,14 +101,15 @@ export default function Upload() {
   const handleFilesSelect = useCallback(
     async (files: File[]) => {
       setState('processing');
+      setUploadError(null);
       setProcessingProgress({ current: 0, total: files.length });
-      
+
       const newResults: UploadResult[] = [];
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setProcessingProgress({ current: i + 1, total: files.length });
-        
+
         try {
           const result = await uploadMutation.mutateAsync({ file, type: receiptType });
           newResults.push({
@@ -82,8 +119,9 @@ export default function Upload() {
             saved: false
           });
         } catch (err: any) {
-          const message = err.response?.data?.error || err.message || 'Failed to process a receipt';
-          toast.error(`Error on file ${file.name}: ${message}`);
+          const formatted = formatGeminiError(err);
+          setUploadError({ title: formatted.title, message: formatted.message });
+          toast.error(`${formatted.title} (${file.name}): ${formatted.message}`);
         }
       }
 
@@ -106,7 +144,7 @@ export default function Upload() {
       try {
         const payload = { ...resultData.receipt, ...data };
         const created = await createMutation.mutateAsync(payload);
-        
+
         setResults(prev => {
           const newArr = [...prev];
           newArr[index] = {
@@ -208,12 +246,71 @@ export default function Upload() {
           <button type="button" className="btn btn--primary" onClick={handleSaveGeminiKey}>
             Save Key
           </button>
+          <button type="button" className="btn btn--secondary" onClick={handleCheckKeyAccess} disabled={checkingKey}>
+            {checkingKey ? 'Checking...' : 'Check Access'}
+          </button>
           {hasSavedKey && (
             <button type="button" className="btn btn--secondary" onClick={handleClearGeminiKey}>
               Clear
             </button>
           )}
         </div>
+        <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
+          <label htmlFor="gemini-model-select" style={{ fontSize: '0.85rem', fontWeight: 500 }}>
+            Model:
+          </label>
+          <select
+            id="gemini-model-select"
+            value={selectedModel}
+            onChange={(e) => handleModelChange(e.target.value)}
+            style={{
+              padding: '0.45rem 0.75rem',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-color, rgba(255,255,255,0.15))',
+              background: 'var(--bg-primary)',
+              color: 'inherit',
+            }}
+          >
+            <optgroup label="Free Tier Models">
+              {GEMINI_MODELS.free.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Paid / Pro Tier Models">
+              {GEMINI_MODELS.pro.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          {accessStatus && (
+            <span
+              style={{
+                fontSize: '0.8rem',
+                color: accessStatus.proAccess ? 'var(--color-success, #22c55e)' : 'var(--color-warning, #f59e0b)',
+              }}
+            >
+              {accessStatus.proReason}
+            </span>
+          )}
+        </div>
+        {uploadError && (
+          <div
+            role="alert"
+            style={{
+              padding: '0.65rem 0.85rem',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              background: 'rgba(239, 68, 68, 0.1)',
+              fontSize: '0.85rem',
+            }}
+          >
+            <strong>{uploadError.title}:</strong> {uploadError.message}
+          </div>
+        )}
         <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
           Sent via request header only for OCR and never stored on the server. Get a free key from{' '}
           <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
@@ -250,12 +347,12 @@ export default function Upload() {
       {state === 'processing' && (
         <div className="upload-page__review">
           <div className="upload-page__image-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '300px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-lg)' }}>
-             <LoadingSpinner size="lg" />
-             <h3 style={{ marginTop: 'var(--space-4)' }}>Processing Receipt {processingProgress.current} of {processingProgress.total}</h3>
-             <p style={{ color: 'var(--text-secondary)' }}>Please wait while Kaji extracts the data...</p>
+            <LoadingSpinner size="lg" />
+            <h3 style={{ marginTop: 'var(--space-4)' }}>Processing Receipt {processingProgress.current} of {processingProgress.total}</h3>
+            <p style={{ color: 'var(--text-secondary)' }}>Please wait while Kaji extracts the data...</p>
           </div>
           <div>
-            <FileDropzone onFilesSelect={() => {}} isUploading={true} />
+            <FileDropzone onFilesSelect={() => { }} isUploading={true} />
           </div>
         </div>
       )}

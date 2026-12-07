@@ -29,7 +29,7 @@ app.use(
       }
       return callback(new Error("Not allowed by CORS"));
     },
-    allowedHeaders: ["Content-Type", "Authorization", "x-gemini-api-key"],
+    allowedHeaders: ["Content-Type", "Authorization", "x-gemini-api-key", "x-gemini-model"],
   })
 );
 app.use(express.json());

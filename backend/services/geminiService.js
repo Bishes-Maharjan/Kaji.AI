@@ -4,6 +4,64 @@ const path = require("path");
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
+const GEMINI_MODEL_CATALOG = {
+  free: [
+    { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Free Tier · Default)" },
+    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Free Tier · Fast)" },
+    { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash (Free Tier)" },
+    { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Free Tier · 1M context)" },
+  ],
+  pro: [
+    { id: "gemini-4-neon", label: "Gemini 4 Neon (Paid / Pro)" },
+    { id: "gemini-4-carbon", label: "Gemini 4 Carbon (Paid / Ultra)" },
+    { id: "gemini-4-argon", label: "Gemini 4 Argon (Paid / Ultra)" },
+  ],
+};
+
+function classifyGeminiError(error, modelId) {
+  const msg = String(error?.message || "");
+  const status = error?.status || error?.statusCode;
+
+  if (status === 400 && /api[_ ]?key/i.test(msg)) {
+    return { statusCode: 400, errorCode: "GEMINI_INVALID_KEY", retryable: false, message: "Invalid Gemini API key. Check your key in Google AI Studio." };
+  }
+  if (status === 400 || /INVALID_ARGUMENT|FAILED_PRECONDITION/i.test(msg)) {
+    return { statusCode: 400, errorCode: "GEMINI_BAD_REQUEST", retryable: false, message: "Gemini rejected the request payload or image format (400)." };
+  }
+  if (status === 402 || /payment required|prepay/i.test(msg)) {
+    return { statusCode: 402, errorCode: "GEMINI_BILLING_REQUIRED", retryable: false, message: "Paid credits depleted or billing required for this model (402)." };
+  }
+  if (status === 403 || /PERMISSION_DENIED/i.test(msg)) {
+    return {
+      statusCode: 403,
+      errorCode: "GEMINI_PERMISSION_DENIED",
+      retryable: false,
+      message: `Access denied for ${modelId} (403). Paid/Pro models require billing — try switching to a Free Tier model.`,
+    };
+  }
+  if (status === 404 || /NOT_FOUND/i.test(msg)) {
+    return { statusCode: 404, errorCode: "GEMINI_MODEL_NOT_FOUND", retryable: false, message: `Model "${modelId}" was not found or is deprecated (404). Please pick another model.` };
+  }
+  if (status === 429 || /429|RESOURCE_EXHAUSTED|quota|exhausted/i.test(msg)) {
+    return { statusCode: 429, errorCode: "GEMINI_RATE_LIMIT", retryable: true, message: `Rate limit or quota exceeded for ${modelId} (429). Wait a moment or switch models.` };
+  }
+  if (status === 503 || /503|UNAVAILABLE|high demand|overloaded/i.test(msg)) {
+    return {
+      statusCode: 503,
+      errorCode: "GEMINI_UNAVAILABLE",
+      retryable: true,
+      message: `${modelId} is experiencing high demand right now (503). Please retry or select another Free Tier model.`,
+    };
+  }
+  if (status === 504 || /504|DEADLINE_EXCEEDED|timeout/i.test(msg)) {
+    return { statusCode: 504, errorCode: "GEMINI_TIMEOUT", retryable: true, message: "Gemini timed out while processing the receipt (504). Please try again." };
+  }
+  if (status === 500 || /INTERNAL/i.test(msg)) {
+    return { statusCode: 500, errorCode: "GEMINI_INTERNAL_ERROR", retryable: true, message: "Gemini encountered a temporary internal error (500). Please retry." };
+  }
+  return { statusCode: 500, errorCode: "GEMINI_UNKNOWN_ERROR", retryable: false, message: msg || "Gemini request failed." };
+}
+
 // Support multiple API keys (comma-separated in GEMINI_API_KEYS) or single GEMINI_API_KEY
 const getApiKeys = () => {
   const keysEnv = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || "";
@@ -150,67 +208,177 @@ function parseJsonResponse(text) {
 /**
  * Single-call multimodal pipeline: image parts → raw_text + structured JSON + audit notes
  */
-async function processReceipt(imagePath, userContext, receiptType, apiKey) {
-  return await withKeyRotation(async (genAI) => {
-    const { rulesData, rulesData2 } = loadAuditRules();
-    const model = genAI.getGenerativeModel({
-      model: GEMINI_MODEL,
-      systemInstruction: buildSystemInstruction(rulesData, rulesData2),
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    });
+async function processReceipt(imagePath, userContext, receiptType, apiKey, modelOverride) {
+  const selectedModel =
+    typeof modelOverride === "string" && modelOverride.trim()
+      ? modelOverride.trim()
+      : GEMINI_MODEL;
 
-    const imageBuffer = fs.readFileSync(imagePath);
-    const base64Image = imageBuffer.toString("base64");
-    const ext = path.extname(imagePath).toLowerCase();
-    const mimeMap = {
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".png": "image/png",
-      ".webp": "image/webp",
-    };
-    const mimeType = mimeMap[ext] || "image/jpeg";
+  try {
+    return await withKeyRotation(async (genAI) => {
+      const { rulesData, rulesData2 } = loadAuditRules();
+      const model = genAI.getGenerativeModel({
+        model: selectedModel,
+        systemInstruction: buildSystemInstruction(rulesData, rulesData2),
+        generationConfig: {
+          responseMimeType: "application/json",
+        },
+      });
 
-    const userPrompt = `Document context:
+      const imageBuffer = fs.readFileSync(imagePath);
+      const base64Image = imageBuffer.toString("base64");
+      const ext = path.extname(imagePath).toLowerCase();
+      const mimeMap = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+      };
+      const mimeType = mimeMap[ext] || "image/jpeg";
+
+      const userPrompt = `Document context:
 - Uploading Business Name: ${userContext?.businessName || "Unknown"}
 - Uploading Business PAN: ${userContext?.pan || "Unknown"}
 - Receipt Type: ${receiptType}
 
 Important: Do NOT extract the uploading user's own PAN (${userContext?.pan || "Unknown"}) or Business Name as party_pan or party_name. Extract the OTHER party's (the ${receiptType === "sale" ? "buyer" : "seller"}'s) PAN and Name from the attached receipt image.`;
 
-    console.log(`[Gemini] Single-call multimodal extraction (${GEMINI_MODEL}) for ${imagePath}`);
+      console.log(`[Gemini] Single-call multimodal extraction (${selectedModel}) for ${imagePath}`);
 
-    const result = await model.generateContent({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                data: base64Image,
-                mimeType,
+      const result = await model.generateContent({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                inlineData: {
+                  data: base64Image,
+                  mimeType,
+                },
               },
-            },
-            {
-              text: userPrompt,
-            },
-          ],
-        },
-      ],
+              {
+                text: userPrompt,
+              },
+            ],
+          },
+        ],
+      });
+
+      const response = await result.response;
+      const parsed = parseJsonResponse(response.text());
+      const rawText = typeof parsed.raw_text === "string" ? parsed.raw_text : "";
+      const { raw_text: _omitted, ...structured } = parsed;
+
+      console.log(`[Gemini] Extracted (${rawText.length} chars raw_text), confidence: ${structured.confidence}`);
+      return { rawText, structured };
+    }, apiKey);
+  } catch (error) {
+    if (error.statusCode === 400 && !error.errorCode && error.message.includes("No Gemini API key")) {
+      error.errorCode = "GEMINI_NO_KEY";
+      error.retryable = false;
+      throw error;
+    }
+    const mapped = classifyGeminiError(error, selectedModel);
+    const wrapped = new Error(mapped.message);
+    wrapped.statusCode = mapped.statusCode;
+    wrapped.errorCode = mapped.errorCode;
+    wrapped.retryable = mapped.retryable;
+    throw wrapped;
+  }
+}
+
+/**
+ * Checks whether a Gemini API key is valid and probes whether Pro/Paid models
+ * (e.g. gemini-4-neon) are accessible via free countTokens.
+ */
+async function checkGeminiAccess(apiKey, modelId) {
+  const key = (typeof apiKey === "string" && apiKey.trim()) || getApiKeys()[0] || "";
+  if (!key) {
+    const err = new Error("No Gemini API key provided.");
+    err.statusCode = 400;
+    err.errorCode = "GEMINI_NO_KEY";
+    throw err;
+  }
+
+  const targetModel = (typeof modelId === "string" && modelId.trim()) || GEMINI_MODEL;
+  const isProModel = GEMINI_MODEL_CATALOG.pro.some((m) => m.id === targetModel);
+
+  const listRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`
+  );
+  const listData = await listRes.json().catch(() => ({}));
+  if (!listRes.ok) {
+    const mapped = classifyGeminiError(
+      { status: listRes.status, message: listData?.error?.message || listRes.statusText },
+      "listModels"
+    );
+    const err = new Error(mapped.message);
+    err.statusCode = mapped.statusCode;
+    err.errorCode = mapped.errorCode;
+    throw err;
+  }
+
+  const availableIds = (listData.models || []).map((m) => String(m.name || "").replace(/^models\//, ""));
+
+  // Free-tier models don't need a pro-access probe at all.
+  if (!isProModel) {
+    return {
+      valid: true,
+      proAccess: null, // not applicable
+      proReason: `"${targetModel}" is a Free Tier model — no Pro access check needed.`,
+      availableCount: availableIds.length,
+    };
+  }
+
+  let proAccess = false;
+  let proReason = "Free-tier key (Pro/Paid models require billing)";
+
+  try {
+    const genAI = new GoogleGenerativeAI(key);
+    const proModel = genAI.getGenerativeModel({ model: targetModel });
+    await proModel.generateContent({
+      contents: [{ role: "user", parts: [{ text: "ping" }] }],
+      generationConfig: { maxOutputTokens: 1 },
     });
+    proAccess = true;
+    proReason = "Paid/Pro models accessible";
+  } catch (probeErr) {
+    const rawStatus = probeErr?.status ?? probeErr?.response?.status ?? probeErr?.statusCode;
+    const rawMessage = String(probeErr?.message || probeErr?.response?.data?.error?.message || "");
+    const mapped = classifyGeminiError(probeErr, targetModel);
 
-    const response = await result.response;
-    const parsed = parseJsonResponse(response.text());
-    const rawText = typeof parsed.raw_text === "string" ? parsed.raw_text : "";
-    const { raw_text: _omitted, ...structured } = parsed;
+    const isQuota =
+      rawStatus === 429 ||
+      /RESOURCE_EXHAUSTED/i.test(rawMessage) ||
+      /quota/i.test(rawMessage);
 
-    console.log(`[Gemini] Extracted (${rawText.length} chars raw_text), confidence: ${structured.confidence}`);
-    return { rawText, structured };
-  }, apiKey);
+    if (isQuota) {
+      proAccess = false;
+      proReason = `Free-tier daily quota for ${targetModel} is exhausted right now (not a billing issue — try again after the quota resets)`;
+    } else if (mapped.errorCode === "GEMINI_PERMISSION_DENIED" || mapped.errorCode === "GEMINI_BILLING_REQUIRED") {
+      proAccess = false;
+      proReason = "Free-tier key (Pro/Paid models require billing)";
+    } else if (mapped.errorCode === "GEMINI_UNAVAILABLE" || rawStatus === 503) {
+      proAccess = availableIds.includes(targetModel);
+      proReason = `${targetModel} hit 503 high demand; check AI Studio dashboard`;
+    } else {
+      proAccess = false;
+      proReason = `Could not verify pro access: ${mapped.message || rawMessage || "unknown error"}`;
+    }
+  }
+
+  return {
+    valid: true,
+    proAccess,
+    proReason,
+    availableCount: availableIds.length,
+  };
 }
 
 module.exports = {
   GEMINI_MODEL,
+  GEMINI_MODEL_CATALOG,
+  classifyGeminiError,
+  checkGeminiAccess,
   processReceipt,
 };
