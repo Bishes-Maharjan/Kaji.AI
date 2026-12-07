@@ -8,10 +8,12 @@ Kaji.ai automates Nepal's VAT bookkeeping and tax filing workflow end-to-end. Up
 
 ### 1. AI Receipt Extraction (Single-Call Multimodal → Structured Data)
 
-Snap or upload a photo of any Nepali purchase or sales invoice. Kaji.ai runs a **single multimodal Gemini 3.5 Flash-Lite call** (`gemini-3.5-flash-lite`) using `systemInstruction` and `parts` (`inlineData` image + context):
+Snap or upload a photo of any Nepali purchase or sales invoice. Kaji.ai runs a **single multimodal Gemini call** (default: `gemini-3.8-flash`, selectable across Free & Pro models) using `systemInstruction` and `parts` (`inlineData` image + context):
 
 - Transcribes visible text (including Devanagari with English transliteration) into `raw_text`, maps it into a strict JSON schema (party name, PAN, line items, VAT breakdown, BS/AD dates), and audits the invoice against Nepal tax compliance rules in one round-trip.
-- Supports **BYOK (Bring Your Own Key)** via browser `localStorage` (`x-gemini-api-key` header) for live demos, with server-side key rotation as fallback.
+- Separates trusted tax rules (`systemInstruction`) from untrusted receipt image data and enforces `responseMimeType: "application/json"`.
+- Supports **BYOK (Bring Your Own Key)** via browser `localStorage` (`x-gemini-api-key` and `x-gemini-model` headers) with a Free/Pro model dropdown, key-access probe, and structured Gemini error handling (`503`, `429`, `403`, `400`, `404`, `504`).
+- Streams uploaded images from `multer.memoryStorage()` to **Cloudinary** (with local `/uploads` fallback in dev) so receipt previews persist across cloud restarts.
 
 The system differentiates between the user's own business and the counterparty, correctly identifying buyer vs. seller based on whether the document is a sale or purchase.
 
@@ -62,13 +64,22 @@ A bundled **mock IRD portal** (TanStack Start + React + Tailwind) replicates the
 
 ---
 
+## Actual Use Cases
+
+- **Bilingual Bookkeeping for Nepali SMEs:** Convert messy paper purchase/sales bills (Devanagari + English, Bikram Sambat dates) into searchable digital records without manual data entry.
+- **Pre-Filing Compliance Auditing:** Catch missing `"Tax Invoice"` labels, invalid/non-9-digit PANs, or suspended PANs at upload time before they corrupt monthly registers.
+- **One-Click IRD Annex & D2 Prep:** Export bilingual Annex 10 (Sales) and Annex 13 (Purchases) `.xlsx` registers and compute monthly D2 VAT returns with automatic input-tax credit carry-forward.
+
+---
+
 ## Tech Stack
 
 | Layer           | Technology                                                       |
 | --------------- | ---------------------------------------------------------------- |
 | **Frontend**    | React 19, Vite, TypeScript, React Router, TanStack Query, Lucide |
 | **Backend**     | Node.js, Express 5, Mongoose (MongoDB)                           |
-| **AI / OCR**    | Google Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`)        |
+| **AI / OCR**    | Google Gemini (`gemini-3.8-flash` default, selectable Free/Pro) |
+| **Storage**     | Multer (`memoryStorage`) + Cloudinary (local `/uploads` fallback) |
 | **Automation**  | Playwright (Chromium)                                            |
 | **Data Export** | ExcelJS (.xlsx with IRD formatting)                              |
 | **Auth**        | JWT (bcryptjs)                                                   |
@@ -154,7 +165,7 @@ bun run dev                  # Starts the mock government portal
 | `MONGODB_URI`     | MongoDB connection string                       |
 | `GEMINI_API_KEY`  | Google Gemini API key (optional if visitors use BYOK) |
 | `GEMINI_API_KEYS` | Comma-separated Gemini keys (for rate-limit rotation) |
-| `GEMINI_MODEL`    | Override Gemini model ID (default: `gemini-3.5-flash-lite`) |
+| `GEMINI_MODEL`    | Override Gemini model ID (default: `gemini-3.8-flash`) |
 | `JWT_SECRET`      | Secret for signing JWT tokens                   |
 | `FRONTEND_URL`    | Allowed frontend origin(s) & Playwright target URL (default: `http://localhost:5173`) |
 | `PLAYWRIGHT_HEADLESS` | Set `true` to run Playwright Chromium headless |
@@ -192,7 +203,7 @@ bun run dev                  # Starts the mock government portal
         v
   POST /api/receipts/upload
         |
-        +--> Single Gemini 3.5 Flash-Lite call (systemInstruction + image parts)
+        +--> Single Gemini call (systemInstruction + image parts, default gemini-3.8-flash)
         |    returns raw_text + strict JSON schema + VAT rule audit
         |    (party, PAN, line items, VAT split, BS/AD dates)
         v
@@ -209,13 +220,16 @@ bun run dev                  # Starts the mock government portal
 
 Using a single multimodal call with `systemInstruction` separating the Nepal tax audit rules from the untrusted image `parts` (and returning `raw_text` alongside the structured JSON) halves latency and BYOK token usage while preserving the raw transcript for auditing.
 
-## Status & Limitations
+## Status, Limitations & Live Deployment Caveats
 
-This is a hackathon MVP (2nd place, KMC Verse). What is real and what is not:
+This is a hackathon MVP (2nd place, KMC Verse) adapted for a live cloud demo. What works live vs. what trips people up in production/hosted environments:
 
-- **Real:** the OCR pipeline, PAN validation, Annex 10/13 generation, Excel export with bilingual headers, VAT summary, D2 calculation with carry-forward, and the Playwright form-fill flow.
-- **Mocked:** the government portal. `dummy-govnt-site/` replicates the IRD filing interface so the automation can be developed and demoed without touching the live IRD site. The Playwright selectors are written against that mock, so pointing them at the real portal is the first piece of work before any real filing.
-- **Not present:** multi-tenant isolation beyond the user field on receipts, audit logging, and any test suite. Filing a tax return is a high-consequence action, so none of this should be trusted in production as-is.
+- **Playwright IRD automation does not run on the hosted cloud server:** `POST /api/automation/ird` launches a visible Chromium window (`headless: false`) to fill `dummy-govnt-site/`. Cloud free tiers (e.g. Render 512 MB RAM) have no desktop display and insufficient RAM for Chromium, so `DISABLE_BROWSER_AUTOMATION=true` disables it cleanly (`HTTP 503`) in cloud demo mode. Run the project locally (or watch the demo video) to see the live browser auto-fill.
+- **BYOK Gemini key & model limits:** Visitors supply their own Google AI Studio key in `localStorage`. Selecting a Paid/Pro model (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-argon`) with a Free-tier key returns `403`/`429`; high-traffic `503` errors on a model require retrying or switching to another Free Tier model (e.g. `gemini-3.8-flash` or `gemini-4-hydrogen`).
+- **Ephemeral cloud disk vs. Cloudinary:** Without `CLOUDINARY_*` env vars, uploaded receipt images are saved to local `/uploads` and wiped whenever Render sleeps or redeploys (all parsed data stays in MongoDB Atlas).
+- **Render Free cold starts:** After 15 minutes of inactivity, the first API request takes ~30–50 seconds while the container wakes up.
+- **Mocked government portal:** `dummy-govnt-site/` replicates the IRD filing interface so automation can be demoed safely without touching the live IRD site.
+- **Not present:** Multi-tenant isolation beyond the user field on receipts, audit logging, and an automated test suite. Filing a tax return is a high-consequence action, so none of this should be trusted in production as-is.
 
 ## What I Would Build Next
 
