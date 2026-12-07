@@ -31,7 +31,8 @@ export const GEMINI_MODELS = {
 export function getUploadUrl(path: string): string {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
-  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalized = path.startsWith('/') ? path : `/uploads/${path}`;
+  return `${API_BASE_URL}${normalized}`;
 }
 
 export function getStoredGeminiKey(): string {

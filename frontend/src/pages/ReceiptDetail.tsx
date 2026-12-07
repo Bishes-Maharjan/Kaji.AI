@@ -89,7 +89,7 @@ export default function ReceiptDetail() {
           {receipt.imagePath ? (
             <img
               className="receipt-detail__image"
-              src={getUploadUrl(`/uploads/${receipt.imagePath}`)}
+              src={getUploadUrl(receipt.imagePath)}
               alt={receipt.partyName || 'Receipt'}
             />
           ) : (

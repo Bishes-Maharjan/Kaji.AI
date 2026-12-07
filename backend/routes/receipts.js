@@ -3,6 +3,7 @@ const multer = require("multer");
 const path = require("path");
 const Receipt = require("../models/Receipt");
 const { processReceipt, checkGeminiAccess } = require("../services/geminiService");
+const { uploadReceiptBuffer } = require("../services/cloudinaryService");
 const { validatePAN } = require("../services/panValidator");
 const { auth } = require("../middleware/auth");
 const { estimateBSFromAD, parseBSDate } = require("../utils/dateUtils");
@@ -11,16 +12,8 @@ const router = express.Router();
 
 
 
-// --- Multer config: store images in /uploads with original extension ---
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, path.join(__dirname, "..", "uploads"));
-  },
-  filename: (req, file, cb) => {
-    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${path.extname(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
+// --- Multer config: keep uploaded image in memory (uploaded to Cloudinary, or /uploads fallback) ---
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const allowed = [".jpg", ".jpeg", ".png", ".webp"];
@@ -70,7 +63,6 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
       return res.status(400).json({ error: "No image file uploaded" });
     }
 
-    const imagePath = req.file.path;
     const receiptType = req.body.type || "purchase"; // default to purchase
 
     // Run single-call Gemini extraction (prefer visitor BYOK key & model if supplied)
@@ -87,12 +79,18 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
       pan: req.user.pan,
     };
     const { rawText, structured } = await processReceipt(
-      imagePath,
+      {
+        buffer: req.file.buffer,
+        mimeType: req.file.mimetype,
+        originalname: req.file.originalname,
+      },
       userContext,
       receiptType,
       userGeminiKey || undefined,
       userGeminiModel || undefined
     );
+
+    const storedImagePath = await uploadReceiptBuffer(req.file.buffer, req.file.originalname);
 
     // Extract date_bs and determine fiscalYear / nepaliMonth
     let dateBS = structured.date_bs || "";
@@ -126,7 +124,7 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
       nepaliMonth: nepaliMonth || null,
       confidence: structured.confidence || "low",
       notes: structured.notes || [],
-      imagePath: req.file.filename, // store just the filename, not full path
+      imagePath: storedImagePath, // Cloudinary URL (or local fallback filename)
       rawText,
     };
 

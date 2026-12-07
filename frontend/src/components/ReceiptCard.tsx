@@ -16,7 +16,7 @@ export default function ReceiptCard({ receipt, onClick }: ReceiptCardProps) {
       {receipt.imagePath ? (
         <img
           className="receipt-card__thumb"
-          src={getUploadUrl(`/uploads/${receipt.imagePath}`)}
+          src={getUploadUrl(receipt.imagePath)}
           alt={receipt.partyName}
           onError={(e) => {
             (e.target as HTMLImageElement).style.display = 'none';

@@ -160,6 +160,9 @@ bun run dev                  # Starts the mock government portal
 | `PLAYWRIGHT_HEADLESS` | Set `true` to run Playwright Chromium headless |
 | `DISABLE_BROWSER_AUTOMATION` | Set `true` on 512 MB cloud hosts to disable live Chromium runs cleanly |
 | `CRON_SECRET`     | Secret header for automated D2 cron endpoint    |
+| `CLOUDINARY_CLOUD_NAME` | *(Optional)* Cloudinary cloud name for persistent receipt images |
+| `CLOUDINARY_API_KEY` | *(Optional)* Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | *(Optional)* Cloudinary API secret |
 | `VITE_API_URL`    | *(Frontend)* Backend API base URL for production builds |
 
 ---

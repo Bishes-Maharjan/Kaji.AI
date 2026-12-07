@@ -225,16 +225,30 @@ async function processReceipt(imagePath, userContext, receiptType, apiKey, model
         },
       });
 
-      const imageBuffer = fs.readFileSync(imagePath);
+      let imageBuffer;
+      let mimeType;
+      let sourceLabel;
+      if (Buffer.isBuffer(imagePath)) {
+        imageBuffer = imagePath;
+        mimeType = "image/jpeg";
+        sourceLabel = "memory buffer";
+      } else if (imagePath && Buffer.isBuffer(imagePath.buffer)) {
+        imageBuffer = imagePath.buffer;
+        mimeType = imagePath.mimeType || "image/jpeg";
+        sourceLabel = imagePath.originalname || "memory buffer";
+      } else {
+        imageBuffer = fs.readFileSync(imagePath);
+        const ext = path.extname(imagePath).toLowerCase();
+        const mimeMap = {
+          ".jpg": "image/jpeg",
+          ".jpeg": "image/jpeg",
+          ".png": "image/png",
+          ".webp": "image/webp",
+        };
+        mimeType = mimeMap[ext] || "image/jpeg";
+        sourceLabel = imagePath;
+      }
       const base64Image = imageBuffer.toString("base64");
-      const ext = path.extname(imagePath).toLowerCase();
-      const mimeMap = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".webp": "image/webp",
-      };
-      const mimeType = mimeMap[ext] || "image/jpeg";
 
       const userPrompt = `Document context:
 - Uploading Business Name: ${userContext?.businessName || "Unknown"}
@@ -243,7 +257,7 @@ async function processReceipt(imagePath, userContext, receiptType, apiKey, model
 
 Important: Do NOT extract the uploading user's own PAN (${userContext?.pan || "Unknown"}) or Business Name as party_pan or party_name. Extract the OTHER party's (the ${receiptType === "sale" ? "buyer" : "seller"}'s) PAN and Name from the attached receipt image.`;
 
-      console.log(`[Gemini] Single-call multimodal extraction (${selectedModel}) for ${imagePath}`);
+      console.log(`[Gemini] Single-call multimodal extraction (${selectedModel}) for ${sourceLabel}`);
 
       const result = await model.generateContent({
         contents: [

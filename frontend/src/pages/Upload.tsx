@@ -367,7 +367,7 @@ export default function Upload() {
                 <div className="upload-page__image-panel">
                   <img
                     className="upload-page__image"
-                    src={getUploadUrl(`/uploads/${result.receipt.imagePath}`)}
+                    src={getUploadUrl(result.receipt.imagePath)}
                     alt="Receipt"
                     onError={(e) => {
                       if (result.previewUrl) {
