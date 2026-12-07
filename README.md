@@ -177,6 +177,47 @@ bun run dev                  # Starts the mock government portal
 
 ---
 
+## How the Pipeline Fits Together
+
+```
+  photo of invoice
+        |
+        v
+  POST /api/receipts/upload
+        |
+        +--> Gemini call 1  : raw OCR (Devanagari + transliteration)
+        |
+        +--> Gemini call 2  : strict JSON schema + VAT rule audit
+        |                     party, PAN, line items, VAT split, BS/AD dates
+        v
+  user review  --(save)-->  POST /api/receipts
+        |
+        +--> Annex 10 (sales) / Annex 13 (purchases)  -->  .xlsx export
+        +--> VAT summary  -->  output vs input VAT, net payable in NPR
+        +--> D2 monthly return  -->  carry-forward credit from last month
+                                      |
+                                      v
+                          Playwright auto-fill of the IRD form
+                          (window.__setIRDValue bridge, not DOM scraping)
+```
+
+Two separate model calls, not one: transcription and judgement fail for different reasons. Keeping them apart means a bad OCR read shows up as a bad read instead of quietly producing a plausible-looking wrong VAT figure, and the audit rules can be re-run against already-stored text without paying for vision again.
+
+## Status & Limitations
+
+This is a hackathon MVP (2nd place, KMC Verse). What is real and what is not:
+
+- **Real:** the OCR pipeline, PAN validation, Annex 10/13 generation, Excel export with bilingual headers, VAT summary, D2 calculation with carry-forward, and the Playwright form-fill flow.
+- **Mocked:** the government portal. `dummy-govnt-site/` replicates the IRD filing interface so the automation can be developed and demoed without touching the live IRD site. The Playwright selectors are written against that mock, so pointing them at the real portal is the first piece of work before any real filing.
+- **Not present:** multi-tenant isolation beyond the user field on receipts, audit logging, and any test suite. Filing a tax return is a high-consequence action, so none of this should be trusted in production as-is.
+
+## What I Would Build Next
+
+1. **Golden-file OCR tests.** A fixture set of receipts with known-correct JSON, asserted on every prompt change. The prompt is the product here, and right now nothing catches a regression in it.
+2. **Confidence per field, not per receipt.** Low-confidence PANs and amounts should be blocked from export until a human confirms them, rather than trusting one aggregate "parsed successfully".
+3. **A real idempotency key on filing.** Re-running the automation for a month that is already marked submitted must be impossible by construction.
+4. **Durable extraction queue.** The current flow holds the request open through two model calls; a job queue with progress polling would survive a dropped connection mid-upload.
+
 ## License
 
 ISC
