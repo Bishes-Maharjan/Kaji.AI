@@ -50,12 +50,21 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
     const imagePath = req.file.path;
     const receiptType = req.body.type || "purchase"; // default to purchase
 
-    // Run two-step Gemini extraction
+    // Run two-step Gemini extraction (prefer visitor BYOK key if supplied)
+    const userGeminiKey =
+      typeof req.headers["x-gemini-api-key"] === "string"
+        ? req.headers["x-gemini-api-key"].trim()
+        : "";
     const userContext = {
       businessName: req.user.businessName,
       pan: req.user.pan,
     };
-    const { rawText, structured } = await processReceipt(imagePath, userContext, receiptType);
+    const { rawText, structured } = await processReceipt(
+      imagePath,
+      userContext,
+      receiptType,
+      userGeminiKey || undefined
+    );
 
     // Extract date_bs and determine fiscalYear / nepaliMonth
     let dateBS = structured.date_bs || "";
@@ -109,7 +118,11 @@ router.post("/upload", auth, upload.single("receipt"), async (req, res) => {
     });
   } catch (error) {
     console.error("[Upload Error]", error);
-    res.status(500).json({ error: "Failed to process receipt image", details: error.message });
+    const status = error.statusCode || 500;
+    res.status(status).json({
+      error: status === 400 ? error.message : "Failed to process receipt image",
+      details: error.message,
+    });
   }
 });
 

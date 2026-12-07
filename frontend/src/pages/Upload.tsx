@@ -1,12 +1,18 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
-import { ShoppingCart, TrendingUp, CheckCircle, Upload as UploadIcon } from 'lucide-react';
+import { ShoppingCart, TrendingUp, CheckCircle, Upload as UploadIcon, KeyRound, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FileDropzone from '../components/FileDropzone';
 import ReceiptForm from '../components/ReceiptForm';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { uploadReceipt, createReceipt } from '../api/client';
+import {
+  uploadReceipt,
+  createReceipt,
+  getUploadUrl,
+  getStoredGeminiKey,
+  setStoredGeminiKey,
+} from '../api/client';
 import type { Receipt, PANValidation } from '../types';
 
 type UploadState = 'idle' | 'processing' | 'review' | 'success';
@@ -25,6 +31,23 @@ export default function Upload() {
   const [receiptType, setReceiptType] = useState<'sale' | 'purchase'>('purchase');
   const [results, setResults] = useState<UploadResult[]>([]);
   const [processingProgress, setProcessingProgress] = useState({ current: 0, total: 0 });
+  const [geminiKeyInput, setGeminiKeyInput] = useState(() => getStoredGeminiKey());
+  const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getStoredGeminiKey()));
+  const [showKey, setShowKey] = useState(false);
+
+  const handleSaveGeminiKey = () => {
+    setStoredGeminiKey(geminiKeyInput);
+    const saved = Boolean(geminiKeyInput.trim());
+    setHasSavedKey(saved);
+    toast.success(saved ? 'Gemini API key saved to browser storage' : 'Gemini API key cleared');
+  };
+
+  const handleClearGeminiKey = () => {
+    setGeminiKeyInput('');
+    setStoredGeminiKey('');
+    setHasSavedKey(false);
+    toast.success('Gemini API key cleared');
+  };
 
   const uploadMutation = useMutation({
     mutationFn: ({ file, type }: { file: File; type: 'sale' | 'purchase' }) =>
@@ -125,6 +148,81 @@ export default function Upload() {
         </p>
       </div>
 
+      {/* BYOK Gemini API Key Bar (stored only in browser localStorage) */}
+      <div
+        style={{
+          marginBottom: 'var(--space-6)',
+          padding: 'var(--space-4)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+          background: 'var(--bg-secondary)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--space-3)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontWeight: 600 }}>
+            <KeyRound size={16} />
+            <span>Gemini API Key (BYOK — stored in your browser)</span>
+          </div>
+          <span style={{ fontSize: '0.85rem', color: hasSavedKey ? 'var(--color-success, #22c55e)' : 'var(--text-secondary)' }}>
+            {hasSavedKey ? 'Using your browser key' : 'No browser key saved'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 260px' }}>
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={geminiKeyInput}
+              onChange={(e) => setGeminiKeyInput(e.target.value)}
+              placeholder="Paste your AIza... Gemini API key"
+              aria-label="Gemini API Key"
+              style={{
+                width: '100%',
+                padding: '0.5rem 2.25rem 0.5rem 0.75rem',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-color, rgba(255,255,255,0.15))',
+                background: 'var(--bg-primary)',
+                color: 'inherit',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((prev) => !prev)}
+              aria-label={showKey ? 'Hide key' : 'Show key'}
+              style={{
+                position: 'absolute',
+                right: '0.5rem',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={handleSaveGeminiKey}>
+            Save Key
+          </button>
+          {hasSavedKey && (
+            <button type="button" className="btn btn--secondary" onClick={handleClearGeminiKey}>
+              Clear
+            </button>
+          )}
+        </div>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
+          Sent via request header only for OCR and never stored on the server. Get a free key from{' '}
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
+            Google AI Studio
+          </a>
+          .
+        </p>
+      </div>
+
       {/* Step 1: Idle — type selector + dropzone */}
       {state === 'idle' && (
         <>
@@ -172,7 +270,7 @@ export default function Upload() {
                 <div className="upload-page__image-panel">
                   <img
                     className="upload-page__image"
-                    src={`/uploads/${result.receipt.imagePath}`}
+                    src={getUploadUrl(`/uploads/${result.receipt.imagePath}`)}
                     alt="Receipt"
                     onError={(e) => {
                       if (result.previewUrl) {

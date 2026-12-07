@@ -9,18 +9,44 @@ import type {
   D2AuditDetail,
 } from '../types';
 
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+export const GEMINI_KEY_STORAGE = 'kaji_gemini_api_key';
+
+export function getUploadUrl(path: string): string {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function getStoredGeminiKey(): string {
+  return localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+}
+
+export function setStoredGeminiKey(key: string): void {
+  const trimmed = key.trim();
+  if (trimmed) {
+    localStorage.setItem(GEMINI_KEY_STORAGE, trimmed);
+  } else {
+    localStorage.removeItem(GEMINI_KEY_STORAGE);
+  }
+}
+
 const api = axios.create({
-  baseURL: '',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Attach JWT token to every request
+// Attach JWT token and optional BYOK Gemini API key to every request
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('kaji_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const geminiKey = getStoredGeminiKey();
+  if (geminiKey) {
+    config.headers['x-gemini-api-key'] = geminiKey;
   }
   return config;
 });

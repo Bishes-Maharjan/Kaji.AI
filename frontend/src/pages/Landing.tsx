@@ -1,17 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { 
-  FileText, 
-  FileSpreadsheet, 
-  Keyboard, 
-  ShieldCheck, 
-  Camera, 
-  Zap, 
-  ArrowRight,
-  TrendingUp,
-  CheckCircle,
-  FileCheck2
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 const SERVICES = [
   'Digitalising invoices',
@@ -64,39 +53,6 @@ function useTypewriter(words: string[], speed = 80, pause = 1200) {
 
 export default function Landing() {
   const typed = useTypewriter(SERVICES, 80, 1200);
-
-  const featureList = [
-    {
-      icon: FileText,
-      title: 'Digitalising Invoices',
-      desc: 'Instantly scan and convert paper invoices into structured digital records, capturing vendor details, line items, and tax breakdown automatically.',
-    },
-    {
-      icon: FileSpreadsheet,
-      title: 'Generating Ledgers',
-      desc: 'Synthesize clean, search-friendly transaction journals. Say goodbye to manual ledger data entry and spreadsheet errors.',
-    },
-    {
-      icon: Keyboard,
-      title: 'Automatic Form Filling',
-      desc: 'Automatically populate tax returns and government compliance forms. Streamlines reporting for VAT and local regulations.',
-    },
-    {
-      icon: FileCheck2,
-      title: 'Purchase & Sales Ledgers',
-      desc: 'Export perfectly formatted IRD-compatible purchase and sales registers. Instantly download ready-to-submit tax files.',
-    },
-    {
-      icon: Camera,
-      title: 'Photo-to-Text Invoice Decoder',
-      desc: 'Take a photo of any bill. Our smart OCR accurately extracts purchase values, tax, PAN, and date in seconds.',
-    },
-    {
-      icon: ShieldCheck,
-      title: 'PAN Number Validator',
-      desc: 'Verify Nepalese taxpayer registration status against IRD patterns in real time to avoid fraud and filing compliance penalties.',
-    },
-  ];
 
   return (
     <div className="landing-root">

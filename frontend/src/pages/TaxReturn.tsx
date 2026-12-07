@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, CheckCircle, Clock, Trash2, Calculator, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getD2Returns, calculateD2, deleteD2Return, automateIRD, formatNPR } from '../api/client';
+import { getD2Returns, calculateD2, deleteD2Return, automateIRD, formatNPR, getUploadUrl } from '../api/client';
 import LoadingSpinner from '../components/LoadingSpinner';
 import D2RowDetail from '../components/D2RowDetail';
 
@@ -62,7 +62,7 @@ export default function TaxReturn() {
       toast.success(res.message);
       if (res.screenshotUrl) {
         // We can open the screenshot in a new tab
-        window.open(`http://localhost:5001${res.screenshotUrl}`, '_blank');
+        window.open(getUploadUrl(res.screenshotUrl), '_blank');
       }
       queryClient.invalidateQueries({ queryKey: ['d2Returns'] });
     },

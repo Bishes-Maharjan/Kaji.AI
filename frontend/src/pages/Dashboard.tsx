@@ -77,7 +77,7 @@ export default function Dashboard() {
 
       {/* VAT Summary & Breakdown */}
       <div className="dashboard__section" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 'var(--space-6)' }}>
-        <VATSummaryCard summary={vatSummary} loading={loading} />
+        <VATSummaryCard summary={vatSummary ?? null} loading={loading} />
         <MonthlyBreakdown year={year} />
       </div>
 

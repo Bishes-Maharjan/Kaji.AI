@@ -1,6 +1,6 @@
 import { FileText } from 'lucide-react';
 import type { Receipt } from '../types';
-import { formatNPR } from '../api/client';
+import { formatNPR, getUploadUrl } from '../api/client';
 import ConfidenceBadge from './ConfidenceBadge';
 
 interface ReceiptCardProps {
@@ -16,7 +16,7 @@ export default function ReceiptCard({ receipt, onClick }: ReceiptCardProps) {
       {receipt.imagePath ? (
         <img
           className="receipt-card__thumb"
-          src={`/uploads/${receipt.imagePath}`}
+          src={getUploadUrl(`/uploads/${receipt.imagePath}`)}
           alt={receipt.partyName}
           onError={(e) => {
             (e.target as HTMLImageElement).style.display = 'none';

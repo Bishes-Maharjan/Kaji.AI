@@ -6,12 +6,12 @@ Kaji.ai automates Nepal's VAT bookkeeping and tax filing workflow end-to-end. Up
 
 ## What It Does
 
-### 1. AI Receipt Extraction (OCR → Structured Data)
+### 1. AI Receipt Extraction (Single-Call Multimodal → Structured Data)
 
-Snap or upload a photo of any Nepali purchase or sales invoice. Kaji.ai runs a **two-step Gemini 2.5 Flash pipeline**:
+Snap or upload a photo of any Nepali purchase or sales invoice. Kaji.ai runs a **single multimodal Gemini 3.5 Flash-Lite call** (`gemini-3.5-flash-lite`) using `systemInstruction` and `parts` (`inlineData` image + context):
 
-1. **Raw OCR** — Vision model transcribes all visible text, including Devanagari with transliteration.
-2. **Structured Parsing & Audit** — A second LLM call maps the raw text into a strict JSON schema (party name, PAN, line items, VAT breakdown, BS/AD dates) and automatically audits the invoice against Nepal tax compliance rules, flagging violations.
+- Transcribes visible text (including Devanagari with English transliteration) into `raw_text`, maps it into a strict JSON schema (party name, PAN, line items, VAT breakdown, BS/AD dates), and audits the invoice against Nepal tax compliance rules in one round-trip.
+- Supports **BYOK (Bring Your Own Key)** via browser `localStorage` (`x-gemini-api-key` header) for live demos, with server-side key rotation as fallback.
 
 The system differentiates between the user's own business and the counterparty, correctly identifying buyer vs. seller based on whether the document is a sale or purchase.
 
@@ -68,7 +68,7 @@ A bundled **mock IRD portal** (TanStack Start + React + Tailwind) replicates the
 | --------------- | ---------------------------------------------------------------- |
 | **Frontend**    | React 19, Vite, TypeScript, React Router, TanStack Query, Lucide |
 | **Backend**     | Node.js, Express 5, Mongoose (MongoDB)                           |
-| **AI / OCR**    | Google Gemini 2.5 Flash (vision + structured output)             |
+| **AI / OCR**    | Google Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`)        |
 | **Automation**  | Playwright (Chromium)                                            |
 | **Data Export** | ExcelJS (.xlsx with IRD formatting)                              |
 | **Auth**        | JWT (bcryptjs)                                                   |
@@ -91,7 +91,7 @@ Fintech/
 │   │   ├── automation.js     #   IRD portal auto-fill via Playwright
 │   │   └── users.js          #   Auth (register, login, profile)
 │   ├── services/
-│   │   ├── geminiService.js  #   Two-step Gemini OCR pipeline + key rotation
+│   │   ├── geminiService.js  #   Single-call Gemini multimodal pipeline + BYOK/key rotation
 │   │   └── panValidator.js   #   PAN format & suspended-list check
 │   ├── middleware/            # JWT auth middleware
 │   ├── utils/                 # BS/AD date conversion utilities
@@ -152,11 +152,15 @@ bun run dev                  # Starts the mock government portal
 | Variable          | Description                                     |
 | ----------------- | ----------------------------------------------- |
 | `MONGODB_URI`     | MongoDB connection string                       |
-| `GEMINI_API_KEY`  | Google Gemini API key (single)                   |
+| `GEMINI_API_KEY`  | Google Gemini API key (optional if visitors use BYOK) |
 | `GEMINI_API_KEYS` | Comma-separated Gemini keys (for rate-limit rotation) |
+| `GEMINI_MODEL`    | Override Gemini model ID (default: `gemini-3.5-flash-lite`) |
 | `JWT_SECRET`      | Secret for signing JWT tokens                   |
-| `FRONTEND_URL`    | Frontend URL for Playwright automation (default: `http://localhost:5173`) |
+| `FRONTEND_URL`    | Allowed frontend origin(s) & Playwright target URL (default: `http://localhost:5173`) |
+| `PLAYWRIGHT_HEADLESS` | Set `true` to run Playwright Chromium headless |
+| `DISABLE_BROWSER_AUTOMATION` | Set `true` on 512 MB cloud hosts to disable live Chromium runs cleanly |
 | `CRON_SECRET`     | Secret header for automated D2 cron endpoint    |
+| `VITE_API_URL`    | *(Frontend)* Backend API base URL for production builds |
 
 ---
 
@@ -185,10 +189,9 @@ bun run dev                  # Starts the mock government portal
         v
   POST /api/receipts/upload
         |
-        +--> Gemini call 1  : raw OCR (Devanagari + transliteration)
-        |
-        +--> Gemini call 2  : strict JSON schema + VAT rule audit
-        |                     party, PAN, line items, VAT split, BS/AD dates
+        +--> Single Gemini 3.5 Flash-Lite call (systemInstruction + image parts)
+        |    returns raw_text + strict JSON schema + VAT rule audit
+        |    (party, PAN, line items, VAT split, BS/AD dates)
         v
   user review  --(save)-->  POST /api/receipts
         |
@@ -201,7 +204,7 @@ bun run dev                  # Starts the mock government portal
                           (window.__setIRDValue bridge, not DOM scraping)
 ```
 
-Two separate model calls, not one: transcription and judgement fail for different reasons. Keeping them apart means a bad OCR read shows up as a bad read instead of quietly producing a plausible-looking wrong VAT figure, and the audit rules can be re-run against already-stored text without paying for vision again.
+Using a single multimodal call with `systemInstruction` separating the Nepal tax audit rules from the untrusted image `parts` (and returning `raw_text` alongside the structured JSON) halves latency and BYOK token usage while preserving the raw transcript for auditing.
 
 ## Status & Limitations
 
@@ -216,7 +219,7 @@ This is a hackathon MVP (2nd place, KMC Verse). What is real and what is not:
 1. **Golden-file OCR tests.** A fixture set of receipts with known-correct JSON, asserted on every prompt change. The prompt is the product here, and right now nothing catches a regression in it.
 2. **Confidence per field, not per receipt.** Low-confidence PANs and amounts should be blocked from export until a human confirms them, rather than trusting one aggregate "parsed successfully".
 3. **A real idempotency key on filing.** Re-running the automation for a month that is already marked submitted must be impossible by construction.
-4. **Durable extraction queue.** The current flow holds the request open through two model calls; a job queue with progress polling would survive a dropped connection mid-upload.
+4. **Durable extraction queue.** A job queue with progress polling would survive a dropped connection mid-upload on slow mobile networks.
 
 ## License
 

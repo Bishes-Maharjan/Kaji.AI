@@ -68,7 +68,7 @@ export default function ReceiptForm({
         partyName,
         partyPAN: partyPAN || null,
         invoiceNumber: invoiceNumber || null,
-        dateBS: dateBS || null,
+        dateBS: dateBS || '',
         type,
         items,
         subtotal,

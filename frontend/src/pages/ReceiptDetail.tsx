@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getReceipt, updateReceipt, deleteReceipt } from '../api/client';
+import { getReceipt, updateReceipt, deleteReceipt, getUploadUrl } from '../api/client';
 import type { Receipt, PANValidation } from '../types';
 import ReceiptForm from '../components/ReceiptForm';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -89,7 +89,7 @@ export default function ReceiptDetail() {
           {receipt.imagePath ? (
             <img
               className="receipt-detail__image"
-              src={`/uploads/${receipt.imagePath}`}
+              src={getUploadUrl(`/uploads/${receipt.imagePath}`)}
               alt={receipt.partyName || 'Receipt'}
             />
           ) : (

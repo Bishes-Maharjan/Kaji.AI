@@ -10,6 +10,13 @@ const Receipt = require("../models/Receipt");
 const router = express.Router();
 
 router.post("/ird", auth, async (req, res) => {
+  if (process.env.DISABLE_BROWSER_AUTOMATION === "true") {
+    return res.status(503).json({
+      error:
+        "Live Chromium automation is disabled in cloud demo mode (requires a desktop display and >512 MB RAM). Watch the portfolio demo video or run locally to see it auto-fill.",
+    });
+  }
+
   let browser;
   try {
     const { fiscalYear, month, mode } = req.body; // mode: 'manual' | 'auto'
@@ -100,17 +107,18 @@ router.post("/ird", auth, async (req, res) => {
     }
 
     // 3. Launch Playwright
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").split(",")[0].trim();
+    const headless = process.env.PLAYWRIGHT_HEADLESS === "true";
 
-    // Use headless: false so the user can visually see the automation occurring!
+    // Use headless: false locally so the user can visually see the automation occurring!
     browser = await chromium.launch({
-      headless: false,
-      slowMo: 50, // slow down operations so they are visible
-      args: ['--start-maximized']
+      headless,
+      slowMo: headless ? 0 : 50,
+      args: headless ? [] : ["--start-maximized"],
     });
 
     const context = await browser.newContext({
-      viewport: null
+      viewport: headless ? { width: 1280, height: 800 } : null,
     });
     const page = await context.newPage();
     await page.goto(`${frontendUrl}/ird`, { waitUntil: "networkidle" });
