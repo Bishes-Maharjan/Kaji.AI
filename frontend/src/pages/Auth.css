@@ -1,0 +1,567 @@
+.kaji-auth-shell {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  background: linear-gradient(135deg, #e7f0fb 0%, #eef4fc 55%, #dce9fa 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Decorative background layers */
+.kaji-auth-bg-skyline {
+  position: absolute;
+  left: 24%;
+  right: 12%;
+  bottom: 8%;
+  height: 58%;
+  background-image: url('/kathmandu-skyline.jpg');
+  background-repeat: no-repeat;
+  background-position: 18% bottom;
+  background-size: 155% auto;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  filter: saturate(0.55) contrast(1.05);
+  -webkit-mask-image:
+    linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.92) 48%, rgba(0, 0, 0, 0.25) 78%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.95) 22%, rgba(0, 0, 0, 0.95) 72%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to top, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.92) 48%, rgba(0, 0, 0, 0.25) 78%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to right, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.95) 22%, rgba(0, 0, 0, 0.95) 72%, rgba(0, 0, 0, 0) 100%);
+  mask-composite: intersect;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.kaji-auth-bg-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.kaji-auth-bg-orb {
+  position: absolute;
+  right: -85px;
+  bottom: -95px;
+  width: 280px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #9ec2f8 0%, #5b91ea 62%, #2c67d6 100%);
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Main two-column container */
+.kaji-auth-container {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  max-width: 1480px;
+  min-height: 100vh;
+  padding: 2.5rem 6rem 2.5rem 3.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 468px);
+  align-items: center;
+  gap: 3rem;
+}
+
+/* Left brand column */
+.kaji-auth-brand {
+  color: #ffffff;
+  max-width: 420px;
+  padding-right: 0.5rem;
+  justify-self: start;
+}
+
+.kaji-auth-brand__logo {
+  height: 76px;
+  width: auto;
+  display: block;
+  margin-bottom: 2rem;
+  object-fit: contain;
+}
+
+.kaji-auth-brand__title {
+  font-size: clamp(2.15rem, 3.4vw, 2.9rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  margin: 0 0 1.25rem 0;
+  color: #ffffff;
+}
+
+.kaji-auth-brand__title-accent {
+  display: block;
+  color: #a4cbff;
+}
+
+.kaji-auth-brand__subtitle {
+  font-size: 1.08rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.9);
+  margin: 0 0 2.5rem 0;
+  max-width: 340px;
+  font-weight: 400;
+}
+
+.kaji-auth-features {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.kaji-auth-feature {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.kaji-auth-feature__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(18, 92, 224, 0.72);
+  border: 1px solid rgba(147, 197, 253, 0.25);
+  box-shadow: 0 8px 20px rgba(3, 25, 79, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.kaji-auth-feature__title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+  margin-bottom: 0.15rem;
+}
+
+.kaji-auth-feature__desc {
+  font-size: 0.875rem;
+  color: rgba(226, 238, 255, 0.84);
+  line-height: 1.35;
+}
+
+/* Right card column */
+.kaji-auth-card-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.kaji-auth-card {
+  display: block;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 28px;
+  padding: 2.25rem 2.25rem 2rem;
+  box-shadow:
+    0 24px 60px rgba(10, 48, 128, 0.14),
+    0 4px 16px rgba(10, 48, 128, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+
+.kaji-auth-card__logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.1rem;
+}
+
+.kaji-auth-card__logo img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+}
+
+.kaji-auth-card__title {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #0b1220;
+  text-align: center;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.35rem 0;
+  line-height: 1.2;
+}
+
+.kaji-auth-card__subtitle {
+  font-size: 0.95rem;
+  color: #5b6472;
+  text-align: center;
+  margin: 0 0 1.5rem 0;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Segmented Login / Register toggle */
+.kaji-auth-toggle {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  background: #ffffff;
+  margin-bottom: 1.5rem;
+  overflow: hidden;
+  width: 100%;
+}
+
+.kaji-auth-toggle__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0.72rem 1rem;
+  font-size: 0.975rem;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  border-radius: 999px;
+  transition: color 0.2s ease, background 0.25s ease, box-shadow 0.25s ease;
+  font-family: inherit;
+  width: 100%;
+}
+
+.kaji-auth-toggle__btn--active {
+  color: #ffffff;
+  background: linear-gradient(90deg, #003ca8 0%, #0966e4 55%, #1684ff 100%);
+  box-shadow: 0 4px 14px rgba(10, 95, 224, 0.3);
+}
+
+.kaji-auth-toggle__btn:not(.kaji-auth-toggle__btn--active):hover {
+  background: #f4f7fc;
+}
+
+/* 3-Step progress stepper */
+.kaji-auth-stepper {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin: 0 0 0.5rem 0;
+  padding: 0 0.5rem;
+  width: 100%;
+}
+
+.kaji-auth-stepper__line {
+  position: absolute;
+  top: 15px;
+  left: 34px;
+  right: 34px;
+  height: 2px;
+  background: #cbd5e1;
+  z-index: 0;
+}
+
+.kaji-auth-stepper__line-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0a58da 0%, #1684ff 100%);
+  transition: width 0.3s ease;
+}
+
+.kaji-auth-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.kaji-auth-step:disabled {
+  cursor: default;
+}
+
+.kaji-auth-step__circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #94a3b8;
+  color: #334155;
+  font-size: 0.875rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.25s ease;
+}
+
+.kaji-auth-step--active .kaji-auth-step__circle,
+.kaji-auth-step--done .kaji-auth-step__circle {
+  background: #0d6efd;
+  border-color: #0d6efd;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(13, 110, 253, 0.3);
+}
+
+.kaji-auth-step__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.kaji-auth-step--active .kaji-auth-step__label {
+  color: #0d6efd;
+  font-weight: 700;
+}
+
+.kaji-auth-step--done .kaji-auth-step__label {
+  color: #334155;
+}
+
+/* Form fields */
+.kaji-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  width: 100%;
+}
+
+.kaji-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+}
+
+.kaji-auth-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.kaji-auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.kaji-auth-input-icon {
+  position: absolute;
+  left: 0.9rem;
+  color: #9ca3af;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.kaji-auth-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 1rem 0 2.65rem;
+  border: 1.5px solid #cfd6e0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.94rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.kaji-auth-input--with-toggle {
+  padding-right: 2.75rem;
+}
+
+.kaji-auth-input::placeholder {
+  color: #9ca3af;
+}
+
+.kaji-auth-input:focus {
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.14);
+}
+
+.kaji-auth-eye-btn {
+  position: absolute;
+  right: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0.25rem;
+  color: #6b7280;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.kaji-auth-eye-btn:hover {
+  color: #0f172a;
+}
+
+/* Remember me & Forgot Password row */
+.kaji-auth-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.15rem;
+  font-size: 0.87rem;
+  width: 100%;
+}
+
+.kaji-auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #1f2937;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.kaji-auth-remember input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #0d6efd;
+  border-radius: 4px;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.kaji-auth-forgot {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #0a58ca;
+  font-size: 0.87rem;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.kaji-auth-forgot:hover {
+  text-decoration: underline;
+}
+
+/* Primary action button */
+.kaji-auth-submit {
+  width: 100%;
+  height: 48px;
+  margin-top: 0.35rem;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #0047ba 0%, #0968e5 52%, #0043b2 100%);
+  color: #ffffff;
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(7, 83, 210, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.kaji-auth-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(7, 83, 210, 0.38);
+}
+
+.kaji-auth-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.kaji-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Subtle step back link */
+.kaji-auth-back-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 0.2rem;
+  color: #4b5563;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  font-family: inherit;
+}
+
+.kaji-auth-back-link:hover {
+  color: #0d6efd;
+  text-decoration: underline;
+}
+
+/* Responsive */
+@media (max-width: 960px) {
+  .kaji-auth-container {
+    grid-template-columns: 1fr;
+    padding: 2rem 1.5rem 3rem;
+    gap: 2rem;
+    max-width: 520px;
+  }
+
+  .kaji-auth-brand {
+    text-align: center;
+    max-width: 100%;
+    padding-right: 0;
+  }
+
+  .kaji-auth-brand__logo {
+    margin: 0 auto 1.25rem;
+  }
+
+  .kaji-auth-brand__subtitle {
+    margin: 0 auto 1.5rem;
+  }
+
+  .kaji-auth-features {
+    display: none;
+  }
+
+  .kaji-auth-bg-skyline {
+    left: 0;
+    right: 0;
+    opacity: 0.22;
+  }
+
+  .kaji-auth-bg-orb {
+    display: none;
+  }
+
+  .kaji-auth-shell {
+    background: linear-gradient(180deg, #062a84 0%, #0d4db8 40%, #e7f0fb 40%, #dce9fa 100%);
+  }
+
+  .kaji-auth-bg-waves {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .kaji-auth-card {
+    padding: 1.75rem 1.35rem 1.5rem;
+    border-radius: 22px;
+  }
+
+  .kaji-auth-card__title {
+    font-size: 1.5rem;
+  }
+}
